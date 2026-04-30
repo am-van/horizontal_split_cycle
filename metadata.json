@@ -1,0 +1,23 @@
+{
+  "KPackageStructure": "KWin/Script",
+  "KPlugin": {
+    "Name": "Horizontal Split Cycle",
+    "Name[zh_CN]": "水平分屏循环",
+    "Name[zh_TW]": "水平分割循環",
+    "Description": "Replace Meta+Left/Right quick tile behavior with a horizontal split state cycle",
+    "Description[zh_CN]": "将 Meta+Left/Right 的快速铺放行为替换为水平分屏状态循环",
+    "Description[zh_TW]": "將 Meta+Left/Right 的快速鋪放行為替換為水平分割狀態循環",
+    "Id": "horizontal_split_cycle",
+    "Version": "1.3.1",
+    "License": "MIT",
+    "EnabledByDefault": true,
+    "Authors": [
+      {
+        "Name": "local",
+        "Email": "local@localhost"
+      }
+    ]
+  },
+  "X-Plasma-API": "javascript",
+  "X-Plasma-MainScript": "code/main.js"
+}
