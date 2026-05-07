@@ -1,6 +1,8 @@
 const EDGE_TOLERANCE = 48;
 const SIZE_TOLERANCE = 48;
 const RATIO_TOLERANCE = 0.05;
+const ANIMATION_DURATION_MS = 160;
+const ANIMATION_FRAME_MS = 16;
 
 // Circular sequence used by Meta+Right (+1) and Meta+Left (-1).
 const STATE_SEQUENCE = [
@@ -19,6 +21,7 @@ const STATE_SEQUENCE = [
 ];
 
 const memory = Object.create(null);
+const animations = Object.create(null);
 
 function activeNormalWindow() {
     const w = workspace.activeWindow;
@@ -122,19 +125,19 @@ function detectIndex(w, area) {
     return -1;
 }
 
-function applyState(w, area, state) {
-    if (w.fullScreen) {
-        w.fullScreen = false;
-    }
-    clearTileState(w);
+function clampGeometry(g) {
+    return {
+        x: Math.round(g.x),
+        y: Math.round(g.y),
+        width: Math.max(1, Math.round(g.width)),
+        height: Math.max(1, Math.round(g.height))
+    };
+}
 
+function targetGeometry(area, state) {
     if (state.type === "maximize") {
-        w.setMaximize(true, true);
-        return;
+        return clampGeometry(area);
     }
-
-    w.setMaximize(false, false);
-    clearTileState(w);
 
     const width = Math.max(1, Math.min(Math.round(area.width * state.fraction), Math.round(area.width)));
     const height = Math.max(1, Math.round(area.height));
@@ -142,12 +145,143 @@ function applyState(w, area, state) {
     const right = area.x + area.width - width;
     const x = Math.max(left, Math.min(expectedX(area, width, state.anchor), right));
 
-    w.frameGeometry = {
+    return {
         x: x,
         y: area.y,
         width: width,
         height: height
     };
+}
+
+function setFrameGeometry(w, geometry) {
+    w.frameGeometry = clampGeometry(geometry);
+}
+
+function easeOutCubic(t) {
+    const remaining = 1 - t;
+    return 1 - remaining * remaining * remaining;
+}
+
+function mix(from, to, progress) {
+    return from + (to - from) * progress;
+}
+
+function interpolateGeometry(from, to, progress) {
+    return {
+        x: mix(from.x, to.x, progress),
+        y: mix(from.y, to.y, progress),
+        width: mix(from.width, to.width, progress),
+        height: mix(from.height, to.height, progress)
+    };
+}
+
+function geometryDelta(from, to) {
+    return Math.max(
+        Math.abs(from.x - to.x),
+        Math.abs(from.y - to.y),
+        Math.abs(from.width - to.width),
+        Math.abs(from.height - to.height)
+    );
+}
+
+function stopAnimation(key) {
+    const animation = animations[key];
+    if (!animation) {
+        return;
+    }
+
+    try {
+        animation.cancelled = true;
+        animation.timer.stop();
+    } catch (e) {
+    }
+    delete animations[key];
+}
+
+function finishState(w, target, state) {
+    if (state.type === "maximize") {
+        setFrameGeometry(w, target);
+        w.setMaximize(true, true);
+        return;
+    }
+
+    w.setMaximize(false, false);
+    clearTileState(w);
+    setFrameGeometry(w, target);
+}
+
+function animationSupported() {
+    return typeof QTimer !== "undefined" && ANIMATION_DURATION_MS > 0;
+}
+
+function animateFrameGeometry(w, key, from, target, state) {
+    if (!animationSupported() || geometryDelta(from, target) <= 2) {
+        finishState(w, target, state);
+        return;
+    }
+
+    let timer;
+    try {
+        timer = new QTimer();
+    } catch (e) {
+        finishState(w, target, state);
+        return;
+    }
+
+    const startedAt = Date.now();
+    const animation = {
+        timer: timer,
+        tick: null,
+        cancelled: false
+    };
+
+    animation.tick = function () {
+        if (animation.cancelled || animations[key] !== animation) {
+            return;
+        }
+
+        const elapsed = Date.now() - startedAt;
+        const t = Math.min(1, elapsed / ANIMATION_DURATION_MS);
+        const progress = easeOutCubic(t);
+
+        try {
+            if (t >= 1) {
+                stopAnimation(key);
+                finishState(w, target, state);
+                return;
+            }
+
+            setFrameGeometry(w, interpolateGeometry(from, target, progress));
+        } catch (e) {
+            stopAnimation(key);
+        }
+    };
+
+    animations[key] = animation;
+    timer.singleShot = false;
+    timer.timeout.connect(animation.tick);
+    timer.start(ANIMATION_FRAME_MS);
+    animation.tick();
+}
+
+function applyState(w, area, state, key) {
+    if (w.fullScreen) {
+        w.fullScreen = false;
+    }
+
+    stopAnimation(key);
+    clearTileState(w);
+
+    const from = clampGeometry(w.frameGeometry);
+    const target = targetGeometry(area, state);
+
+    if (state.type !== "maximize") {
+        w.setMaximize(false, false);
+        clearTileState(w);
+        setFrameGeometry(w, from);
+    }
+
+    animateFrameGeometry(w, key, from, target, state);
 }
 
 function cycle(step) {
@@ -159,16 +293,21 @@ function cycle(step) {
     const area = maximizeArea(w);
     const key = windowKey(w);
 
-    let idx = detectIndex(w, area);
-    if (idx < 0 && typeof memory[key] === "number") {
+    let idx = -1;
+    if (animations[key] && typeof memory[key] === "number") {
         idx = memory[key];
+    } else {
+        idx = detectIndex(w, area);
+        if (idx < 0 && typeof memory[key] === "number") {
+            idx = memory[key];
+        }
     }
     if (idx < 0) {
         idx = 0;
     }
 
     const next = (idx + step + STATE_SEQUENCE.length) % STATE_SEQUENCE.length;
-    applyState(w, area, STATE_SEQUENCE[next]);
+    applyState(w, area, STATE_SEQUENCE[next], key);
     memory[key] = next;
 }
 

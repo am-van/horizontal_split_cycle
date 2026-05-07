@@ -8,7 +8,7 @@
     "Description[zh_CN]": "将 Meta+Left/Right 的快速铺放行为替换为水平分屏状态循环",
     "Description[zh_TW]": "將 Meta+Left/Right 的快速鋪放行為替換為水平分割狀態循環",
     "Id": "horizontal_split_cycle",
-    "Version": "1.3.1",
+    "Version": "1.4.0",
     "License": "MIT",
     "EnabledByDefault": true,
     "Authors": [

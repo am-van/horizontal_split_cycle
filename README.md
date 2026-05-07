@@ -55,7 +55,8 @@ Meta+Left:
 - 识别失败时回退到窗口内存状态 `memory[windowKey]`。
 - 几何计算优先使用 `output + currentDesktop` 的 `MaximizeArea`，减少跨屏/面板漂移。
 - 每次手动改几何前清理 `tile` / `quickTileMode`，避免 KWin 平铺状态干扰。
-- 非最大化状态用一次性 `frameGeometry` 写入并做边界 clamp，避免“细线/跑飞/不可见”问题。
+- 非最大化状态用短时缓动逐帧写入 `frameGeometry`，并做边界 clamp，避免“细线/跑飞/不可见”问题。
+- 动画进行中继续按键时优先使用内存状态，避免半途几何被误识别。
 
 快捷键动作名：
 
